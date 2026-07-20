@@ -58,6 +58,11 @@ export interface AgentSettings {
   anthropic_api_key: string;
   model: string;
   max_order_usd: number;
+  auto_interval_mins: number;
+  auto_max_trades_per_day: number;
+  auto_max_daily_notional_usd: number;
+  auto_max_position_pct: number;
+  auto_max_daily_loss_pct: number;
 }
 
 export interface Settings {
@@ -117,6 +122,55 @@ export interface AlpacaOrder {
   submitted_at: string;
 }
 
+// ---- Autopilot ----
+
+export interface NewsItem {
+  headline: string;
+  summary: string;
+  symbols: string[] | null;
+  source: string;
+  created_at: string;
+  url: string;
+}
+
+export type JournalEntry =
+  | {
+      kind: "cycle";
+      ts: string;
+      day: string;
+      summary: string;
+      trades_submitted: number;
+      error: string | null;
+    }
+  | {
+      kind: "trade";
+      ts: string;
+      day: string;
+      symbol: string;
+      side: string;
+      order_type: string;
+      qty: number | null;
+      notional: number | null;
+      limit_price: number | null;
+      est_value: number;
+      reasoning: string;
+      order_id: string;
+      order_status: string;
+    };
+
+export interface AutoStatus {
+  paper: boolean;
+  market_open: boolean;
+  next_open: string | null;
+  next_close: string | null;
+  equity: number | null;
+  last_equity: number | null;
+  drawdown_pct: number;
+  trades_today: number;
+  notional_today: number;
+  halt_reason: string | null;
+}
+
 /** Loosely-typed SnapTrade holdings — the API returns a rich nested object. */
 export interface Holding {
   symbol: string;
@@ -136,4 +190,25 @@ export interface AccountHoldings {
   currency: string;
   cash: number | null;
   holdings: Holding[];
+}
+
+/** Last fetched holdings, persisted locally so the Portfolio view (and the
+ *  Owned/Watching split) work without hitting SnapTrade on every launch. */
+export interface HoldingsCache {
+  fetched_at: string;
+  accounts: AccountHoldings[];
+}
+
+/** One AI directional read on a stock (short horizon, ~1–2 weeks). */
+export interface StockRating {
+  symbol: string;
+  stance: "bullish" | "bearish" | "neutral";
+  confidence: "low" | "medium" | "high";
+  rationale: string;
+}
+
+/** AI watchlist ratings, persisted locally; refreshed only on demand. */
+export interface RatingsCache {
+  generated_at: string;
+  ratings: Record<string, StockRating>;
 }

@@ -125,6 +125,75 @@ export default function SettingsView({ settings, onSave }: Props) {
         />
       </label>
 
+      <h3>Autopilot (autonomous trading — paper accounts only)</h3>
+      <p className="hint">
+        These limits are hard guardrails enforced in the app&apos;s native code on every
+        autonomous order. Autopilot refuses to run on a live account, no override.
+      </p>
+      <label className="field">
+        <span>Minutes between cycles (each cycle costs API tokens)</span>
+        <input
+          type="number"
+          min={5}
+          max={240}
+          value={ag.auto_interval_mins}
+          onChange={(e) =>
+            setAgent({ auto_interval_mins: Math.max(5, Number(e.target.value) || 15) })
+          }
+        />
+      </label>
+      <label className="field">
+        <span>Max autonomous trades per day</span>
+        <input
+          type="number"
+          min={1}
+          value={ag.auto_max_trades_per_day}
+          onChange={(e) =>
+            setAgent({ auto_max_trades_per_day: Math.max(1, Math.round(Number(e.target.value) || 5)) })
+          }
+        />
+      </label>
+      <label className="field">
+        <span>Max total dollars traded per day</span>
+        <input
+          type="number"
+          min={1}
+          value={ag.auto_max_daily_notional_usd}
+          onChange={(e) =>
+            setAgent({ auto_max_daily_notional_usd: Math.max(1, Number(e.target.value) || 300) })
+          }
+        />
+      </label>
+      <label className="field">
+        <span>Max position size per symbol (% of equity)</span>
+        <input
+          type="number"
+          min={1}
+          max={100}
+          value={ag.auto_max_position_pct}
+          onChange={(e) =>
+            setAgent({
+              auto_max_position_pct: Math.min(100, Math.max(1, Number(e.target.value) || 20)),
+            })
+          }
+        />
+      </label>
+      <label className="field">
+        <span>Daily loss circuit breaker (% below yesterday&apos;s close halts trading)</span>
+        <input
+          type="number"
+          min={0.1}
+          max={50}
+          step={0.1}
+          value={ag.auto_max_daily_loss_pct}
+          onChange={(e) =>
+            setAgent({
+              auto_max_daily_loss_pct: Math.min(50, Math.max(0.1, Number(e.target.value) || 2)),
+            })
+          }
+        />
+      </label>
+
       <div className="toolbar">
         <button className="primary" onClick={save}>
           {saved ? "Saved ✓" : "Save settings"}

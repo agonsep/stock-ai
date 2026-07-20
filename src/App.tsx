@@ -1,8 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { getQuotes, loadSettings, saveSettings, searchSymbols } from "./api";
-import type { Quote, SearchResult, Settings } from "./types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  getQuotes,
+  loadHoldingsCache,
+  loadRatingsCache,
+  loadSettings,
+  saveHoldingsCache,
+  saveRatingsCache,
+  saveSettings,
+  searchSymbols,
+} from "./api";
+import { setAutopilotSettings } from "./autopilot";
+import { scoreWatchlist } from "./ratings";
+import type {
+  AccountHoldings,
+  HoldingsCache,
+  Quote,
+  RatingsCache,
+  SearchResult,
+  Settings,
+} from "./types";
 import WatchlistTable from "./components/WatchlistTable";
 import DetailChart from "./components/DetailChart";
+import MarketPulse from "./components/MarketPulse";
+import NewsPanel from "./components/NewsPanel";
 import PortfolioView from "./components/PortfolioView";
 import TradingView from "./components/TradingView";
 import SettingsView from "./components/SettingsView";
@@ -28,6 +48,57 @@ export default function App() {
       if (s.watchlist.length > 0) setSelected(s.watchlist[0]);
     });
   }, []);
+
+  // Keep the (view-independent) autopilot loop supplied with fresh settings.
+  useEffect(() => {
+    if (settings) setAutopilotSettings(settings);
+  }, [settings]);
+
+  // Holdings cache: loaded from disk at startup so Portfolio and the
+  // Owned/Watching split work immediately; refreshed only on demand.
+  const [holdings, setHoldings] = useState<HoldingsCache | null>(null);
+  useEffect(() => {
+    loadHoldingsCache().then(setHoldings).catch(console.error);
+  }, []);
+
+  const updateHoldings = useCallback((accounts: AccountHoldings[] | null) => {
+    const cache = accounts ? { fetched_at: new Date().toISOString(), accounts } : null;
+    setHoldings(cache);
+    saveHoldingsCache(cache).catch(console.error);
+  }, []);
+
+  const ownedSymbols = useMemo(() => {
+    const owned = new Set<string>();
+    for (const account of holdings?.accounts ?? []) {
+      for (const h of account.holdings) {
+        if (h.units > 0) owned.add(h.symbol.toUpperCase());
+      }
+    }
+    return owned;
+  }, [holdings]);
+
+  // AI ratings: cached on disk, refreshed only via the button (costs tokens).
+  const [ratings, setRatings] = useState<RatingsCache | null>(null);
+  const [scoring, setScoring] = useState<string | null>(null);
+  const [ratingsError, setRatingsError] = useState<string | null>(null);
+  useEffect(() => {
+    loadRatingsCache().then(setRatings).catch(console.error);
+  }, []);
+
+  const scoreNow = async () => {
+    if (!settings || scoring) return;
+    setScoring("Starting…");
+    setRatingsError(null);
+    try {
+      const cache = await scoreWatchlist(settings, settings.watchlist, setScoring);
+      setRatings(cache);
+      saveRatingsCache(cache).catch(console.error);
+    } catch (e) {
+      setRatingsError(String(e));
+    } finally {
+      setScoring(null);
+    }
+  };
 
   const persist = useCallback((s: Settings) => {
     setSettings(s);
@@ -143,6 +214,7 @@ export default function App() {
       <main className="main">
         {view === "watchlist" && (
           <>
+            <MarketPulse refreshSecs={settings.refresh_secs} />
             <div className="search-wrap">
               <input
                 className="search"
@@ -178,9 +250,31 @@ export default function App() {
 
             <div className="watchlist-layout">
               <div className="panel list-panel">
+                <div className="ratings-bar">
+                  <button
+                    onClick={scoreNow}
+                    disabled={scoring !== null || !settings.agent.anthropic_api_key.trim()}
+                    title={
+                      settings.agent.anthropic_api_key.trim()
+                        ? "Score each symbol bullish/bearish with Claude (one API call)"
+                        : "Add an Anthropic API key in Settings first"
+                    }
+                  >
+                    {scoring !== null ? "Scoring…" : "⟳ AI ratings"}
+                  </button>
+                  <span className="hint">
+                    {scoring ??
+                      (ratings
+                        ? `As of ${new Date(ratings.generated_at).toLocaleString()}`
+                        : "Not scored yet")}
+                  </span>
+                </div>
+                {ratingsError && <div className="error-banner">{ratingsError}</div>}
                 <WatchlistTable
                   symbols={settings.watchlist}
                   quotes={quotes}
+                  owned={ownedSymbols}
+                  ratings={ratings?.ratings ?? null}
                   selected={selected}
                   onSelect={setSelected}
                   onRemove={removeSymbol}
@@ -194,12 +288,19 @@ export default function App() {
                 )}
               </div>
             </div>
+            {selected && (
+              <div className="panel">
+                <NewsPanel symbol={selected} />
+              </div>
+            )}
           </>
         )}
 
         {view === "portfolio" && (
           <PortfolioView
             settings={settings}
+            holdings={holdings}
+            onHoldingsChange={updateHoldings}
             onSettingsChange={persist}
             onAddToWatchlist={addSymbol}
             onGoToSettings={() => setView("settings")}

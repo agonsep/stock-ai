@@ -12,10 +12,12 @@ import {
   snaptradeOauthStart,
   snaptradeRegister,
 } from "../api";
-import type { AccountHoldings, DeviceAuth, Settings } from "../types";
+import type { AccountHoldings, DeviceAuth, HoldingsCache, Settings } from "../types";
 
 interface Props {
   settings: Settings;
+  holdings: HoldingsCache | null;
+  onHoldingsChange: (accounts: AccountHoldings[] | null) => void;
   onSettingsChange: (s: Settings) => void;
   onAddToWatchlist: (symbol: string) => void;
   onGoToSettings?: () => void;
@@ -25,6 +27,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function PortfolioView({
   settings,
+  holdings,
+  onHoldingsChange,
   onSettingsChange,
   onAddToWatchlist,
 }: Props) {
@@ -35,7 +39,7 @@ export default function PortfolioView({
 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [accounts, setAccounts] = useState<AccountHoldings[] | null>(null);
+  const accounts = holdings?.accounts ?? null;
   const [device, setDevice] = useState<DeviceAuth | null>(null);
   const cancelled = useRef(false);
 
@@ -60,7 +64,7 @@ export default function PortfolioView({
 
   const refresh = () =>
     run("refresh", async () => {
-      setAccounts(await fetchAllHoldings());
+      onHoldingsChange(await fetchAllHoldings());
     });
 
   const signIn = () =>
@@ -77,7 +81,7 @@ export default function PortfolioView({
           setDevice(null);
           const fresh = await loadSettings();
           onSettingsChange(fresh);
-          setAccounts(await fetchAllHoldings());
+          onHoldingsChange(await fetchAllHoldings());
           return;
         }
         if (status === "slow_down") interval += 5;
@@ -89,7 +93,7 @@ export default function PortfolioView({
   const signOut = () =>
     run("signout", async () => {
       await snaptradeOauthSignout();
-      setAccounts(null);
+      onHoldingsChange(null);
       onSettingsChange(await loadSettings());
     });
 
@@ -190,6 +194,9 @@ export default function PortfolioView({
         <button onClick={signOut} disabled={busy !== null}>
           Sign out of SnapTrade
         </button>
+        {holdings && (
+          <span className="hint">As of {new Date(holdings.fetched_at).toLocaleString()}</span>
+        )}
       </div>
       {error && <div className="error-banner">{error}</div>}
       {accounts == null && !error && (

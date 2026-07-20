@@ -12,11 +12,19 @@ import {
   fmtNum,
   fmtPrice,
 } from "../api";
+import { journalRead } from "../api";
 import { runAgent } from "../agent";
+import {
+  getAutopilotState,
+  startAutopilot,
+  stopAutopilot,
+  subscribeAutopilot,
+} from "../autopilot";
 import type {
   AlpacaAccount,
   AlpacaOrder,
   AlpacaPosition,
+  JournalEntry,
   Settings,
   TradeProposal,
 } from "../types";
@@ -27,6 +35,15 @@ interface Props {
 }
 
 const num = (s: string | null | undefined) => (s == null ? null : parseFloat(s));
+
+const phaseLabel = (phase: string) =>
+  phase === "cycle"
+    ? "Running agent cycle…"
+    : phase === "checking"
+      ? "Checking market and guardrails…"
+      : phase === "waiting"
+        ? "Waiting for next cycle"
+        : "Idle";
 
 export default function TradingView({ settings, onGoToSettings }: Props) {
   const hasAlpaca =
@@ -44,6 +61,13 @@ export default function TradingView({ settings, onGoToSettings }: Props) {
   const [agentText, setAgentText] = useState<string | null>(null);
   const [agentError, setAgentError] = useState<string | null>(null);
   const [proposals, setProposals] = useState<TradeProposal[]>([]);
+
+  const [auto, setAuto] = useState(getAutopilotState());
+  const [journal, setJournal] = useState<JournalEntry[]>([]);
+  useEffect(() => subscribeAutopilot(setAuto), []);
+  useEffect(() => {
+    journalRead(30).then(setJournal).catch(console.error);
+  }, [auto.cyclesRun, auto.running]);
 
   const refresh = useCallback(async () => {
     if (!hasAlpaca) return;
@@ -221,6 +245,95 @@ export default function TradingView({ settings, onGoToSettings }: Props) {
           </div>
         )}
       </div>
+
+      <div className="panel">
+        <div className="autopilot-head">
+          <h3>
+            Autopilot{" "}
+            <span className={`auto-badge ${auto.running ? "on" : "off"}`}>
+              {auto.running ? "RUNNING · PAPER" : "OFF"}
+            </span>
+          </h3>
+          {settings.alpaca.paper ? (
+            <button
+              className={auto.running ? "" : "primary"}
+              onClick={() => (auto.running ? stopAutopilot() : startAutopilot())}
+            >
+              {auto.running ? "Stop autopilot" : "Start autopilot"}
+            </button>
+          ) : (
+            <span className="hint">Unavailable on LIVE accounts (enforced in the app).</span>
+          )}
+        </div>
+        <p className="hint">
+          When running, the agent reviews the market, news, and your portfolio every{" "}
+          {Math.max(5, settings.agent.auto_interval_mins)} min and trades autonomously within hard
+          limits enforced in the app&apos;s native code: ≤{fmtPrice(settings.agent.max_order_usd)}
+          /order, ≤{settings.agent.auto_max_trades_per_day} trades and{" "}
+          {fmtPrice(settings.agent.auto_max_daily_notional_usd)} total per day, ≤
+          {settings.agent.auto_max_position_pct}% of equity per symbol, no shorting, and a full
+          halt if the account drops {settings.agent.auto_max_daily_loss_pct}% in a day. Paper
+          accounts only.
+        </p>
+        {auto.running && (
+          <div className="auto-statusline">
+            <span>{auto.detail ?? phaseLabel(auto.phase)}</span>
+            {auto.status && (
+              <span className="hint">
+                Today: {auto.status.trades_today}/{settings.agent.auto_max_trades_per_day} trades ·{" "}
+                {fmtPrice(auto.status.notional_today)} of{" "}
+                {fmtPrice(settings.agent.auto_max_daily_notional_usd)}
+                {auto.status.drawdown_pct > 0
+                  ? ` · down ${auto.status.drawdown_pct.toFixed(2)}% today`
+                  : ""}
+              </span>
+            )}
+            {auto.nextCycleAt && auto.phase === "waiting" && (
+              <span className="hint">
+                Next check {new Date(auto.nextCycleAt).toLocaleTimeString()}
+              </span>
+            )}
+          </div>
+        )}
+        {auto.stopReason && !auto.running && <div className="error-banner">{auto.stopReason}</div>}
+        {auto.feed.length > 0 && (
+          <ul className="auto-feed">
+            {auto.feed.slice(0, 12).map((f, i) => (
+              <li key={`${f.ts}-${i}`} className={`feed-${f.kind}`}>
+                <span className="feed-ts">{new Date(f.ts).toLocaleTimeString()}</span>
+                <span className="feed-text">{f.text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {journal.length > 0 && (
+        <div className="panel">
+          <h3>Autopilot journal</h3>
+          <ul className="auto-feed journal">
+            {journal.map((e, i) => (
+              <li key={`${e.ts}-${i}`} className={e.kind === "trade" ? "feed-trade" : "feed-info"}>
+                <span className="feed-ts">{new Date(e.ts).toLocaleString()}</span>
+                {e.kind === "trade" ? (
+                  <span className="feed-text">
+                    <span className={`side-badge ${e.side}`}>{e.side.toUpperCase()}</span>{" "}
+                    <strong>{e.symbol}</strong>{" "}
+                    {e.notional != null ? fmtPrice(e.notional) : `${fmtNum(e.qty, 4)} sh`} ·{" "}
+                    {e.order_status} — {e.reasoning}
+                  </span>
+                ) : (
+                  <span className="feed-text">
+                    {e.error ? `⚠ ${e.error} — ` : ""}
+                    {e.summary}
+                    {e.trades_submitted > 0 ? ` (${e.trades_submitted} trade(s))` : ""}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {proposals.length > 0 && (
         <div className="panel">

@@ -1,4 +1,5 @@
 mod alpaca;
+mod autopilot;
 mod snaptrade;
 mod storage;
 mod yahoo;
@@ -13,6 +14,10 @@ pub fn run() {
             yahoo::search_symbols,
             storage::load_settings,
             storage::save_settings,
+            storage::load_holdings_cache,
+            storage::save_holdings_cache,
+            storage::load_ratings_cache,
+            storage::save_ratings_cache,
             snaptrade::snaptrade_register,
             snaptrade::snaptrade_login_url,
             snaptrade::snaptrade_accounts,
@@ -25,6 +30,12 @@ pub fn run() {
             alpaca::alpaca_open_orders,
             alpaca::alpaca_submit_order,
             alpaca::alpaca_cancel_order,
+            alpaca::alpaca_clock,
+            alpaca::alpaca_news,
+            autopilot::journal_read,
+            autopilot::journal_append_cycle,
+            autopilot::auto_status,
+            autopilot::alpaca_submit_auto_order,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

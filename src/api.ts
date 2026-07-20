@@ -23,6 +23,18 @@ export const loadSettings = () => invoke<Settings>("load_settings");
 export const saveSettings = (settings: Settings) =>
   invoke<void>("save_settings", { settings });
 
+export const loadHoldingsCache = () =>
+  invoke<import("./types").HoldingsCache | null>("load_holdings_cache");
+
+export const saveHoldingsCache = (cache: import("./types").HoldingsCache | null) =>
+  invoke<void>("save_holdings_cache", { cache });
+
+export const loadRatingsCache = () =>
+  invoke<import("./types").RatingsCache | null>("load_ratings_cache");
+
+export const saveRatingsCache = (cache: import("./types").RatingsCache | null) =>
+  invoke<void>("save_ratings_cache", { cache });
+
 // ---- Alpaca (credentials + guardrails are read from settings inside Rust) ----
 
 export const alpacaAccount = () =>
@@ -39,6 +51,38 @@ export const alpacaSubmitOrder = (order: import("./types").OrderRequest) =>
 
 export const alpacaCancelOrder = (orderId: string) =>
   invoke<void>("alpaca_cancel_order", { orderId });
+
+export const alpacaClock = () => invoke<{ is_open: boolean }>("alpaca_clock");
+
+export const alpacaNews = (symbols: string[], hoursBack?: number, limit?: number) =>
+  invoke<import("./types").NewsItem[]>("alpaca_news", {
+    symbols,
+    hoursBack: hoursBack ?? null,
+    limit: limit ?? null,
+  });
+
+// ---- Autopilot (all guardrails enforced inside Rust) ----
+
+export const autoStatus = () => invoke<import("./types").AutoStatus>("auto_status");
+
+export const journalRead = (limit?: number) =>
+  invoke<import("./types").JournalEntry[]>("journal_read", { limit: limit ?? null });
+
+export const journalAppendCycle = (
+  summary: string,
+  tradesSubmitted: number,
+  error?: string,
+) =>
+  invoke<void>("journal_append_cycle", {
+    summary,
+    tradesSubmitted,
+    error: error ?? null,
+  });
+
+export const alpacaSubmitAutoOrder = (
+  order: import("./types").OrderRequest,
+  reasoning: string,
+) => invoke<import("./types").AlpacaOrder>("alpaca_submit_auto_order", { order, reasoning });
 
 // ---- SnapTrade ----
 
