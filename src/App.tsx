@@ -90,7 +90,9 @@ export default function App() {
     setScoring("Starting…");
     setRatingsError(null);
     try {
-      const cache = await scoreWatchlist(settings, settings.watchlist, setScoring);
+      // Score the watchlist plus anything held, so the Portfolio tab is covered too.
+      const symbols = Array.from(new Set([...settings.watchlist, ...ownedSymbols]));
+      const cache = await scoreWatchlist(settings, symbols, setScoring);
       setRatings(cache);
       saveRatingsCache(cache).catch(console.error);
     } catch (e) {
@@ -120,18 +122,19 @@ export default function App() {
     }
   }, []);
 
-  // Poll quotes for the watchlist.
+  // Poll quotes for the watchlist plus held symbols (day change / sparkline on Portfolio).
   const watchlistKey = settings?.watchlist.join(",") ?? "";
+  const ownedKey = useMemo(() => Array.from(ownedSymbols).sort().join(","), [ownedSymbols]);
   useEffect(() => {
     if (!settings) return;
-    const symbols = settings.watchlist;
+    const symbols = Array.from(new Set([...settings.watchlist, ...ownedSymbols]));
     refreshQuotes(symbols);
     const id = window.setInterval(
       () => refreshQuotes(symbols),
       Math.max(5, settings.refresh_secs) * 1000
     );
     return () => window.clearInterval(id);
-  }, [watchlistKey, settings?.refresh_secs, refreshQuotes]);
+  }, [watchlistKey, ownedKey, settings?.refresh_secs, refreshQuotes]);
 
   // Debounced symbol search.
   useEffect(() => {
@@ -300,6 +303,8 @@ export default function App() {
           <PortfolioView
             settings={settings}
             holdings={holdings}
+            quotes={quotes}
+            ratings={ratings?.ratings ?? null}
             onHoldingsChange={updateHoldings}
             onSettingsChange={persist}
             onAddToWatchlist={addSymbol}

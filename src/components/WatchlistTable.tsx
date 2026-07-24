@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { changePct, fmtChange, fmtPrice } from "../api";
 import type { Quote, StockRating } from "../types";
 import Sparkline from "./Sparkline";
+import StanceBadge from "./StanceBadge";
 
 interface Props {
   symbols: string[];
@@ -14,8 +15,6 @@ interface Props {
   onSelect: (symbol: string) => void;
   onRemove: (symbol: string) => void;
 }
-
-const STANCE_LABEL = { bullish: "▲ Bullish", bearish: "▼ Bearish", neutral: "– Neutral" };
 
 export default function WatchlistTable({
   symbols,
@@ -59,17 +58,7 @@ export default function WatchlistTable({
           <Sparkline data={q?.sparkline ?? []} baseline={q?.prev_close} />
         </td>
         <td>
-          {rating ? (
-            <span
-              className={`stance ${rating.stance}`}
-              title={`${rating.confidence} confidence · ${rating.rationale} (AI read, ~1–2 week horizon — not advice)`}
-            >
-              {STANCE_LABEL[rating.stance]}
-              {rating.confidence === "low" && <span className="stance-conf">?</span>}
-            </span>
-          ) : (
-            <span className="stance none">—</span>
-          )}
+          <StanceBadge rating={rating} />
         </td>
         <td className="row-actions">
           <button

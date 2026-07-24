@@ -301,7 +301,13 @@ export default function TradingView({ settings, onGoToSettings }: Props) {
             {auto.feed.slice(0, 12).map((f, i) => (
               <li key={`${f.ts}-${i}`} className={`feed-${f.kind}`}>
                 <span className="feed-ts">{new Date(f.ts).toLocaleTimeString()}</span>
-                <span className="feed-text">{f.text}</span>
+                {f.kind === "info" ? (
+                  <div className="feed-text feed-md">
+                    <Markdown remarkPlugins={[remarkGfm]}>{f.text}</Markdown>
+                  </div>
+                ) : (
+                  <span className="feed-text">{f.text}</span>
+                )}
               </li>
             ))}
           </ul>
@@ -323,11 +329,13 @@ export default function TradingView({ settings, onGoToSettings }: Props) {
                     {e.order_status} — {e.reasoning}
                   </span>
                 ) : (
-                  <span className="feed-text">
-                    {e.error ? `⚠ ${e.error} — ` : ""}
-                    {e.summary}
-                    {e.trades_submitted > 0 ? ` (${e.trades_submitted} trade(s))` : ""}
-                  </span>
+                  <div className="feed-text feed-md">
+                    {e.error && <div className="feed-error-note">⚠ {e.error}</div>}
+                    <Markdown remarkPlugins={[remarkGfm]}>{e.summary}</Markdown>
+                    {e.trades_submitted > 0 && (
+                      <div className="feed-meta">{e.trades_submitted} trade(s) submitted</div>
+                    )}
+                  </div>
                 )}
               </li>
             ))}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+  changePct,
   fetchAllHoldings,
   fmtChange,
   fmtNum,
@@ -12,11 +13,24 @@ import {
   snaptradeOauthStart,
   snaptradeRegister,
 } from "../api";
-import type { AccountHoldings, DeviceAuth, HoldingsCache, Settings } from "../types";
+import type {
+  AccountHoldings,
+  DeviceAuth,
+  HoldingsCache,
+  Quote,
+  Settings,
+  StockRating,
+} from "../types";
+import Sparkline from "./Sparkline";
+import StanceBadge from "./StanceBadge";
 
 interface Props {
   settings: Settings;
   holdings: HoldingsCache | null;
+  /** Live quotes keyed by uppercase symbol (watchlist + held symbols). */
+  quotes: Record<string, Quote>;
+  /** AI ratings keyed by uppercase symbol, or null before the first scoring. */
+  ratings: Record<string, StockRating> | null;
   onHoldingsChange: (accounts: AccountHoldings[] | null) => void;
   onSettingsChange: (s: Settings) => void;
   onAddToWatchlist: (symbol: string) => void;
@@ -28,6 +42,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export default function PortfolioView({
   settings,
   holdings,
+  quotes,
+  ratings,
   onHoldingsChange,
   onSettingsChange,
   onAddToWatchlist,
@@ -211,64 +227,113 @@ export default function PortfolioView({
           refresh.
         </p>
       )}
-      {accounts?.map((a) => (
-        <div key={a.accountId} className="panel account-panel">
-          <div className="account-header">
-            <div>
-              <div className="account-name">{a.accountName}</div>
-              <div className="account-number">{a.accountNumber}</div>
+      {accounts?.map((a) => {
+        const dayTotal = a.holdings.reduce<number | null>((sum, h) => {
+          const q = quotes[h.symbol.toUpperCase()];
+          if (!q || q.price == null || q.prev_close == null) return sum;
+          return (sum ?? 0) + (q.price - q.prev_close) * h.units;
+        }, null);
+        return (
+          <div key={a.accountId} className="panel account-panel">
+            <div className="account-header">
+              <div>
+                <div className="account-name">{a.accountName}</div>
+                <div className="account-number">{a.accountNumber}</div>
+              </div>
+              <div className="account-total">
+                <div className="big-price">{fmtPrice(a.totalValue, a.currency)}</div>
+                {dayTotal != null && (
+                  <div className={`day-total ${dayTotal >= 0 ? "up" : "down"}`}>
+                    {fmtChange(dayTotal)} today
+                  </div>
+                )}
+                {a.cash != null && <div className="hint">Cash: {fmtPrice(a.cash, a.currency)}</div>}
+              </div>
             </div>
-            <div className="account-total">
-              <div className="big-price">{fmtPrice(a.totalValue, a.currency)}</div>
-              {a.cash != null && <div className="hint">Cash: {fmtPrice(a.cash, a.currency)}</div>}
-            </div>
-          </div>
-          <table className="watchlist">
-            <thead>
-              <tr>
-                <th>Symbol</th>
-                <th className="num">Units</th>
-                <th className="num">Price</th>
-                <th className="num">Value</th>
-                <th className="num">Open P/L</th>
-                <th aria-label="actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {a.holdings.map((h, i) => (
-                <tr key={`${h.symbol}-${i}`}>
-                  <td>
-                    <div className="sym">{h.symbol}</div>
-                    <div className="sym-name">{h.description}</div>
-                  </td>
-                  <td className="num">{fmtNum(h.units, 4)}</td>
-                  <td className="num">{fmtPrice(h.price, h.currency)}</td>
-                  <td className="num price">{fmtPrice(h.value, h.currency)}</td>
-                  <td className={`num ${h.openPnl == null ? "" : h.openPnl >= 0 ? "up" : "down"}`}>
-                    {h.openPnl != null ? fmtChange(h.openPnl) : "—"}
-                  </td>
-                  <td className="row-actions">
-                    <button
-                      className="icon-btn"
-                      title={`Add ${h.symbol} to watchlist`}
-                      onClick={() => onAddToWatchlist(h.symbol)}
-                    >
-                      ＋
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {a.holdings.length === 0 && (
+            <table className="watchlist holdings">
+              <colgroup>
+                <col />
+                <col className="col-units" />
+                <col className="col-price" />
+                <col className="col-day" />
+                <col className="col-open" />
+                <col className="col-value" />
+                <col className="col-spark" />
+                <col className="col-ai" />
+                <col className="col-act" />
+              </colgroup>
+              <thead>
                 <tr>
-                  <td colSpan={6} className="empty">
-                    No positions in this account.
-                  </td>
+                  <th>Symbol</th>
+                  <th className="num">Units</th>
+                  <th className="num">Price</th>
+                  <th className="num">Day P/L</th>
+                  <th className="num">Open P/L</th>
+                  <th className="num">Value</th>
+                  <th>Today</th>
+                  <th>AI view</th>
+                  <th aria-label="actions" />
                 </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      ))}
+              </thead>
+              <tbody>
+                {a.holdings.map((h, i) => {
+                  const q = quotes[h.symbol.toUpperCase()];
+                  const dayPct = q ? changePct(q.price, q.prev_close) : null;
+                  const dayPnl =
+                    q && q.price != null && q.prev_close != null
+                      ? (q.price - q.prev_close) * h.units
+                      : null;
+                  const dayDir = dayPnl == null ? "" : dayPnl >= 0 ? "up" : "down";
+                  return (
+                    <tr key={`${h.symbol}-${i}`}>
+                      <td>
+                        <div className="sym">{h.symbol}</div>
+                        <div className="sym-name">{h.description}</div>
+                      </td>
+                      <td className="num">{fmtNum(h.units, 4)}</td>
+                      <td className="num">{fmtPrice(q?.price ?? h.price, h.currency)}</td>
+                      <td className={`num ${dayDir}`}>
+                        {fmtChange(dayPnl)}
+                        {dayPct != null && <div className="sub-pct">{fmtChange(dayPct, "%")}</div>}
+                      </td>
+                      <td
+                        className={`num ${h.openPnl == null ? "" : h.openPnl >= 0 ? "up" : "down"}`}
+                      >
+                        {h.openPnl != null ? fmtChange(h.openPnl) : "—"}
+                      </td>
+                      <td className="num price">{fmtPrice(h.value, h.currency)}</td>
+                      <td className="spark-cell">
+                        <Sparkline data={q?.sparkline ?? []} baseline={q?.prev_close} width={96} height={26} />
+                      </td>
+                      <td>
+                        <StanceBadge rating={ratings?.[h.symbol.toUpperCase()]} />
+                      </td>
+                      <td className="row-actions">
+                        {!settings.watchlist.includes(h.symbol.toUpperCase()) && (
+                          <button
+                            className="icon-btn"
+                            title={`Add ${h.symbol} to watchlist`}
+                            onClick={() => onAddToWatchlist(h.symbol)}
+                          >
+                            ＋
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {a.holdings.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="empty">
+                      No positions in this account.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
     </div>
   );
 }

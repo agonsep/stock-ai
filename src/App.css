@@ -297,6 +297,51 @@ tr:hover .icon-btn {
 .spark-empty {
   color: var(--text-muted);
 }
+/* ---- portfolio holdings table: fixed layout so every account lines up ---- */
+table.watchlist.holdings {
+  table-layout: fixed;
+}
+table.watchlist.holdings tbody tr {
+  cursor: default;
+}
+table.watchlist.holdings .sym-name {
+  max-width: none;
+}
+.col-units {
+  width: 84px;
+}
+.col-price {
+  width: 92px;
+}
+.col-day {
+  width: 96px;
+}
+.col-open {
+  width: 92px;
+}
+.col-value {
+  width: 108px;
+}
+.col-spark {
+  width: 112px;
+}
+.col-ai {
+  width: 100px;
+}
+.col-act {
+  width: 34px;
+}
+.sub-pct {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.spark-cell {
+  line-height: 0;
+}
+.day-total {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .empty {
   color: var(--text-muted);
   text-align: center;
@@ -811,6 +856,82 @@ tr:hover .icon-btn {
 }
 .auto-feed li.feed-trade {
   border-left: 2px solid var(--up);
+}
+.auto-feed .feed-md {
+  white-space: normal;
+  flex: 1;
+  min-width: 0;
+}
+.auto-feed .feed-md p,
+.auto-feed .feed-md ul,
+.auto-feed .feed-md ol,
+.auto-feed .feed-md table,
+.auto-feed .feed-md blockquote,
+.auto-feed .feed-md pre {
+  margin: 4px 0;
+}
+.auto-feed .feed-md > :first-child {
+  margin-top: 0;
+}
+.auto-feed .feed-md > :last-child {
+  margin-bottom: 0;
+}
+.auto-feed .feed-md h1,
+.auto-feed .feed-md h2,
+.auto-feed .feed-md h3,
+.auto-feed .feed-md h4 {
+  margin: 8px 0 2px;
+  font-size: 12.5px;
+}
+.auto-feed .feed-md ul,
+.auto-feed .feed-md ol {
+  padding-left: 18px;
+}
+.auto-feed .feed-md li {
+  display: list-item;
+  padding: 0;
+  margin: 2px 0;
+  background: none;
+  border-radius: 0;
+}
+.auto-feed .feed-md code {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 11.5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.auto-feed .feed-md pre {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+}
+.auto-feed .feed-md pre code {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.auto-feed .feed-md table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.auto-feed .feed-md th,
+.auto-feed .feed-md td {
+  border: 1px solid var(--border-strong);
+  padding: 3px 8px;
+  text-align: left;
+}
+.auto-feed .feed-error-note {
+  color: var(--down);
+  margin-bottom: 4px;
+}
+.auto-feed .feed-meta {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  margin-top: 4px;
 }
 .device-wait {
   margin: 14px 0;
